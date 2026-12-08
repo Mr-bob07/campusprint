@@ -52,37 +52,37 @@
         </div>
 
         <div class="form-card">
-          <form onsubmit="event.preventDefault(); CampusPrint.toast.success('Profile Updated!', 'Your contact information has been saved.');">
+          <form id="profileForm" onsubmit="handleProfileSave(event)">
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label">Full Name <span class="required">*</span></label>
-                <input type="text" class="form-input" value="Tanzim Ahmed" required />
+                <input type="text" id="profName" name="full_name" class="form-input" value="" required />
               </div>
               <div class="form-group">
                 <label class="form-label">Phone Number <span class="required">*</span></label>
-                <input type="tel" class="form-input" value="01712345678" required />
+                <input type="tel" id="profPhone" name="phone" class="form-input" value="" required />
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label">Email Address <span class="required">*</span></label>
-              <input type="email" class="form-input" value="student@diu.edu.bd" required />
+              <input type="email" id="profEmail" class="form-input" value="" disabled />
             </div>
 
             <div class="form-row">
               <div class="form-group">
                 <label class="form-label">University Name</label>
-                <input type="text" class="form-input" value="Daffodil International University (DIU)" disabled />
+                <input type="text" id="profUni" class="form-input" value="" disabled />
               </div>
               <div class="form-group">
                 <label class="form-label">Department</label>
-                <input type="text" class="form-input" value="Computer Science & Engineering" />
+                <input type="text" id="profDept" name="department" class="form-input" value="" />
               </div>
             </div>
 
             <div class="form-group">
               <label class="form-label">Default Hostel / Campus Delivery Address</label>
-              <input type="text" class="form-input" value="DSC Hall 3, Room 402, Daffodil Smart City, Ashulia" />
+              <input type="text" id="profAddr" name="delivery_address" class="form-input" value="" />
             </div>
 
             <button type="submit" class="btn btn-primary btn-lg">Save Profile Changes</button>
@@ -100,5 +100,48 @@
   <script src="../../js/utils/auth.js"></script>
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const session = await CampusPrint.auth.requireAuth(['customer']);
+      if (!session) return;
+
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('customer/profile.php', { method: 'GET' });
+        if (ok && payload.success && payload.data) {
+          const p = payload.data;
+          document.getElementById('profName').value = p.full_name || '';
+          document.getElementById('profPhone').value = p.phone || '';
+          document.getElementById('profEmail').value = p.email || '';
+          document.getElementById('profUni').value = p.university_name || '';
+          document.getElementById('profDept').value = p.department || '';
+          document.getElementById('profAddr').value = p.delivery_address || '';
+        }
+      } catch (e) {}
+    });
+
+    async function handleProfileSave(e) {
+      e.preventDefault();
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('customer/profile.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            full_name: document.getElementById('profName').value.trim(),
+            phone: document.getElementById('profPhone').value.trim(),
+            department: document.getElementById('profDept').value.trim(),
+            delivery_address: document.getElementById('profAddr').value.trim()
+          })
+        });
+        if (ok && payload.success) {
+          CampusPrint.auth.setSession(payload.data);
+          CampusPrint.toast.success('Profile Updated!', 'Your information has been saved to MySQL.');
+        } else {
+          CampusPrint.toast.error('Update Failed', payload.message || 'Could not update profile.');
+        }
+      } catch (err) {
+        CampusPrint.toast.error('Error', 'Network error saving profile.');
+      }
+    }
+  </script>
 </body>
 </html>

@@ -93,21 +93,23 @@
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
   <script>
-    function handleOwnerLogin(e) {
+    async function handleOwnerLogin(e) {
       e.preventDefault();
-      CampusPrint.auth.setSession({
-        id: 201,
-        name: "Md. Rafiqul Islam",
-        email: "smartprint.diu@gmail.com",
-        phone: "01711223344",
-        role: "shop_owner",
-        shop_id: 1,
-        shop_name: "Smart Print Point"
-      });
-      CampusPrint.toast.success("Owner Login Success!", "Loading your shop orders & analytics...");
-      setTimeout(() => {
-        window.location.href = "dashboard.html";
-      }, 700);
+      const email = document.getElementById('ownerEmail').value.trim();
+      const password = document.getElementById('ownerPassword').value;
+      try {
+        await CampusPrint.auth.login(email, password);
+        CampusPrint.toast.success("Owner Login Success!", "Loading your shop orders & analytics...");
+        setTimeout(() => {
+          window.location.href = "dashboard.html";
+        }, 400);
+      } catch (err) {
+        if (CampusPrint.toast) {
+          CampusPrint.toast.error("Login Failed", err.message);
+        } else {
+          alert(err.message);
+        }
+      }
     }
   </script>
 </body>

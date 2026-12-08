@@ -15,6 +15,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Method Not Allowed', null, 405);
 }
 
+requireAuth('admin');
+$adminId = (int)$_SESSION['user_id'];
+
 $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
 $shopId = (int)($input['shop_id'] ?? 0);
@@ -28,7 +31,7 @@ if ($shopId <= 0 || !in_array($action, ['approve', 'reject'], true)) {
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    jsonResponse(true, "Shop #{$shopId} has been successfully {$action}d (Demo Mode).");
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
@@ -41,8 +44,8 @@ try {
     $stmt->execute([':status' => $newStatus, ':sid' => $shopId]);
 
     // 2. Update trade license review log
-    $licStmt = $pdo->prepare("UPDATE trade_licenses SET review_notes = :notes WHERE shop_id = :sid");
-    $licStmt->execute([':notes' => $notes, ':sid' => $shopId]);
+    $licStmt = $pdo->prepare("UPDATE trade_licenses SET reviewed_by = :adminId, review_notes = :notes WHERE shop_id = :sid");
+    $licStmt->execute([':adminId' => $adminId, ':notes' => $notes, ':sid' => $shopId]);
 
     $pdo->commit();
 

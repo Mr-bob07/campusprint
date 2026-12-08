@@ -62,7 +62,10 @@ function jsonResponse(bool $success, string $message, $data = null, int $statusC
  * Authentication Helper
  */
 function getCurrentUser(): ?array {
-    return $_SESSION['cp_user'] ?? null;
+    if (empty($_SESSION['user_id']) || empty($_SESSION['cp_user'])) {
+        return null;
+    }
+    return $_SESSION['cp_user'];
 }
 
 function requireAuth(?string $allowedRole = null): array {

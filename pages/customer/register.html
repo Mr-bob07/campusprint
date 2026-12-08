@@ -126,7 +126,7 @@
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
   <script>
-    function handleCustomerRegister(e) {
+    async function handleCustomerRegister(e) {
       e.preventDefault();
       const p1 = document.getElementById('regPass').value;
       const p2 = document.getElementById('regConfirmPass').value;
@@ -135,20 +135,30 @@
         return;
       }
 
-      const name = document.getElementById('regName').value;
-      const email = document.getElementById('regEmail').value;
+      const form = e.target;
+      const payload = {
+        full_name: document.getElementById('regName').value.trim(),
+        phone: document.getElementById('regPhone').value.trim(),
+        email: document.getElementById('regEmail').value.trim(),
+        university_name: form.querySelector('[name="university_name"]').value,
+        department: form.querySelector('[name="department"]').value.trim(),
+        address: form.querySelector('[name="address"]').value.trim(),
+        password: p1
+      };
 
-      CampusPrint.auth.setSession({
-        id: 102,
-        name: name,
-        email: email,
-        role: "customer"
-      });
-
-      CampusPrint.toast.success("Account Created!", "Welcome to CampusPrint! Redirecting to dashboard...");
-      setTimeout(() => {
-        window.location.href = "dashboard.html";
-      }, 700);
+      try {
+        await CampusPrint.auth.registerCustomer(payload);
+        CampusPrint.toast.success("Account Created!", "Welcome to CampusPrint! Redirecting to dashboard...");
+        setTimeout(() => {
+          window.location.href = "dashboard.html";
+        }, 500);
+      } catch (err) {
+        if (CampusPrint.toast) {
+          CampusPrint.toast.error("Registration Failed", err.message);
+        } else {
+          alert(err.message);
+        }
+      }
     }
   </script>
 </body>

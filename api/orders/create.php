@@ -19,9 +19,11 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Method Not Allowed', null, 405);
 }
 
+$authUser = requireAuth('customer');
+$customerId = (int)$_SESSION['user_id'];
+
 $shopId       = (int)($_POST['shop_id'] ?? 1);
-$customerId   = (int)($_POST['customer_id'] ?? 101);
-$customerPhone = trim($_POST['phone'] ?? '');
+$customerPhone = trim($_POST['phone'] ?? ($authUser['phone'] ?? ''));
 $printType    = trim($_POST['print_type'] ?? 'bw'); // 'bw' | 'color'
 $paperSize    = trim($_POST['paper_size'] ?? 'A4'); // 'A4' | 'A3'
 $printSide    = trim($_POST['print_side'] ?? 'single'); // 'single' | 'double'
@@ -61,14 +63,8 @@ $orderId = 'CP-' . strtoupper(bin2hex(random_bytes(3)));
 
 $pdo = getDBConnection();
 
-// Fallback to calculation without DB if MySQL is offline
 if ($pdo === null) {
-    jsonResponse(true, "Order #{$orderId} placed successfully (Demo Mode)!", [
-        'order_id'      => $orderId,
-        'document_name' => $documentName,
-        'payment_method'=> 'COD',
-        'status'        => 'pending'
-    ], 201);
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {

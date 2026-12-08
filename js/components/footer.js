@@ -24,6 +24,12 @@
   ----------------------------------------------------------------------- */
   function resolvePath(href) {
     if (href.startsWith('/')) {
+      const footScript = document.querySelector('script[src*="js/components/footer.js"]');
+      const base = (window.CampusPrint && window.CampusPrint.baseUrl)
+        || (footScript ? footScript.src.replace(/js\/components\/footer\.js.*$/, '') : '');
+      if (base) {
+        return base + href.replace(/^\/+/, '');
+      }
       const depth = window.location.pathname.split('/').filter(Boolean).length;
       const root  = depth > 0 ? Array(depth).fill('..').join('/') : '';
       return root ? root + href : '.' + href;

@@ -35,12 +35,7 @@ if (strlen($password) < 6) {
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    // Demo mode fallback
-    jsonResponse(true, 'Registration successful (Demo Mode)! You can now login.', [
-        'email' => $email,
-        'name'  => $fullName,
-        'role'  => 'customer'
-    ]);
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
@@ -76,11 +71,18 @@ try {
     $pdo->commit();
 
     $userData = [
-        'id'    => $userId,
-        'name'  => $fullName,
-        'email' => $email,
-        'role'  => 'customer'
+        'id'               => $userId,
+        'name'             => $fullName,
+        'email'            => $email,
+        'phone'            => $phone,
+        'university'       => $uniName,
+        'department'       => $dept,
+        'delivery_address' => $address,
+        'role'             => 'customer'
     ];
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $userId;
+    $_SESSION['role']    = 'customer';
     $_SESSION['cp_user'] = $userData;
 
     jsonResponse(true, 'Registration completed successfully!', $userData, 201);

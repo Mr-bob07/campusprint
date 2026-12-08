@@ -191,24 +191,36 @@
       }
     }
 
-    function handleShopSubmit(e) {
+    async function handleShopSubmit(e) {
       e.preventDefault();
-      const shopName = document.getElementById('shopName').value;
-      const ownerName = sessionStorage.getItem('cp_temp_owner_name') || "Shop Owner";
-      const ownerEmail = sessionStorage.getItem('cp_temp_owner_email') || "owner@gmail.com";
+      const form = e.target;
+      const formData = new FormData(form);
+      formData.set('owner_name', sessionStorage.getItem('cp_temp_owner_name') || 'Shop Owner');
+      formData.set('phone', sessionStorage.getItem('cp_temp_owner_phone') || '');
+      formData.set('email', sessionStorage.getItem('cp_temp_owner_email') || '');
+      formData.set('nid_number', sessionStorage.getItem('cp_temp_owner_nid') || '');
+      formData.set('password', sessionStorage.getItem('cp_temp_owner_pass') || '');
 
-      // Set logged-in owner session with pending verification flag
-      CampusPrint.auth.setSession({
-        id: 202,
-        name: ownerName,
-        email: ownerEmail,
-        role: "shop_owner",
-        shop_name: shopName,
-        status: "pending_verification"
-      });
-
-      alert("🎉 Shop registration submitted successfully! Status: 'Pending Verification'. Redirecting to your Shop Owner Dashboard...");
-      window.location.href = "dashboard.html";
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('auth/register_shop.php', {
+          method: 'POST',
+          body: formData
+        });
+        if (!ok || !payload.success) {
+          alert(payload.message || 'Shop registration failed.');
+          return;
+        }
+        CampusPrint.auth.setSession(payload.data);
+        sessionStorage.removeItem('cp_temp_owner_name');
+        sessionStorage.removeItem('cp_temp_owner_phone');
+        sessionStorage.removeItem('cp_temp_owner_email');
+        sessionStorage.removeItem('cp_temp_owner_nid');
+        sessionStorage.removeItem('cp_temp_owner_pass');
+        alert("🎉 Shop registration submitted successfully! Status: 'Pending Verification'. Redirecting to your Shop Owner Dashboard...");
+        window.location.href = "dashboard.html";
+      } catch (err) {
+        alert('Network error submitting shop registration.');
+      }
     }
 
     document.addEventListener('DOMContentLoaded', init);

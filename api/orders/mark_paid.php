@@ -18,10 +18,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Method Not Allowed', null, 405);
 }
 
+$authUser = requireAuth('shop_owner');
+$ownerId  = (int)$_SESSION['user_id'];
+
 $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
 $orderId = trim($input['order_id'] ?? '');
-$shopId  = (int)($input['shop_id'] ?? 1);
 
 if (empty($orderId)) {
     jsonResponse(false, 'Order ID is required.', null, 400);
@@ -30,15 +32,15 @@ if (empty($orderId)) {
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    jsonResponse(true, "Payment for order #{$orderId} marked as PAID (Demo Mode). Customer loyalty points awarded.");
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
     $pdo->beginTransaction();
 
-    // Verify order and shop ownership
+    // Verify order and shop ownership via $_SESSION['user_id']
     $orderStmt = $pdo->prepare("
-        SELECT o.id, o.customer_id, o.shop_id, o.total_payable, o.payment_status, s.loyalty_rate_per_10tk 
+        SELECT o.id, o.customer_id, o.shop_id, o.total_payable, o.payment_status, s.loyalty_rate_per_10tk, s.owner_id
         FROM orders o 
         JOIN shops s ON s.id = o.shop_id 
         WHERE o.id = :oid LIMIT 1
@@ -47,10 +49,12 @@ try {
     $order = $orderStmt->fetch();
 
     if (!$order) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         jsonResponse(false, 'Order not found.', null, 404);
     }
 
-    if ((int)$order['shop_id'] !== $shopId) {
+    if ((int)$order['owner_id'] !== $ownerId) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
         jsonResponse(false, 'Forbidden. You do not manage this order.', null, 403);
     }
 

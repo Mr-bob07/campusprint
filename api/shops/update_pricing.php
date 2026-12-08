@@ -15,9 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Method Not Allowed', null, 405);
 }
 
-$input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
+requireAuth('shop_owner');
+$ownerId = (int)$_SESSION['user_id'];
 
-$shopId = (int)($input['shop_id'] ?? 1);
+$input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
 $bwA4Single  = (float)($input['bw_a4_single'] ?? 1.50);
 $bwA4Double  = (float)($input['bw_a4_double'] ?? 2.50);
@@ -29,10 +30,18 @@ $bindingHardcover = (float)($input['binding_hardcover'] ?? 120.00);
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    jsonResponse(true, 'Shop pricing updated successfully (Demo Mode).');
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
+    $shopStmt = $pdo->prepare("SELECT id FROM shops WHERE owner_id = :oid LIMIT 1");
+    $shopStmt->execute([':oid' => $ownerId]);
+    $shop = $shopStmt->fetch();
+
+    if (!$shop) {
+        jsonResponse(false, 'No shop found for this owner account.', null, 404);
+    }
+
     $stmt = $pdo->prepare("
         UPDATE shop_pricing 
         SET bw_a4_single = :b1, bw_a4_double = :b2,
@@ -48,7 +57,7 @@ try {
         ':c2'  => $colorA4Double,
         ':sp'  => $bindingSpiral,
         ':hc'  => $bindingHardcover,
-        ':sid' => $shopId
+        ':sid' => (int)$shop['id']
     ]);
 
     jsonResponse(true, 'Your individual shop pricing has been updated live on the marketplace!');

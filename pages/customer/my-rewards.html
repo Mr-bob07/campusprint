@@ -73,62 +73,8 @@
         <!-- Shop by Shop Points Balances -->
         <h3 style="font-size: 1.25rem; color: var(--color-primary); margin-bottom: 1rem;">Your Balances by Shop</h3>
 
-        <div class="grid-2 gap-6 mb-8">
-
-          <!-- Shop 1: Smart Print Point -->
-          <div class="card card-padded">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1rem;">
-              <div>
-                <h4 style="font-size: 1.15rem; color: var(--color-primary);">Smart Print Point</h4>
-                <div style="font-size: 0.8rem; color: var(--color-text-muted);">Rate: 2.0 pts per ৳10 spent</div>
-              </div>
-              <span class="badge badge-primary">Active</span>
-            </div>
-
-            <div style="display:flex; align-items:baseline; gap: 8px; margin-bottom: 0.5rem;">
-              <span style="font-size: 2.5rem; font-weight: 800; color: var(--color-accent); font-family: var(--font-heading);">3,750</span>
-              <span style="color: var(--color-text-secondary); font-size: 0.9rem;">/ 5,000 pts</span>
-            </div>
-
-            <div style="background: var(--color-bg-light); border-radius: 9999px; height: 10px; overflow: hidden; margin-bottom: 0.75rem;">
-              <div style="width: 75%; height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); border-radius: 9999px;"></div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 1.25rem;">
-              <span>1,250 points to unlock 5% discount</span>
-              <span>75% complete</span>
-            </div>
-
-            <a href="place-order.html?shop_id=1" class="btn btn-outline btn-full btn-sm">Order to Earn More Points</a>
-          </div>
-
-          <!-- Shop 2: Campus Xerox -->
-          <div class="card card-padded">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1rem;">
-              <div>
-                <h4 style="font-size: 1.15rem; color: var(--color-primary);">Campus Xerox &amp; Digital Lab</h4>
-                <div style="font-size: 0.8rem; color: var(--color-text-muted);">Rate: 1.5 pts per ৳10 spent</div>
-              </div>
-              <span class="badge badge-accent">Active</span>
-            </div>
-
-            <div style="display:flex; align-items:baseline; gap: 8px; margin-bottom: 0.5rem;">
-              <span style="font-size: 2.5rem; font-weight: 800; color: var(--color-primary); font-family: var(--font-heading);">1,200</span>
-              <span style="color: var(--color-text-secondary); font-size: 0.9rem;">/ 5,000 pts</span>
-            </div>
-
-            <div style="background: var(--color-bg-light); border-radius: 9999px; height: 10px; overflow: hidden; margin-bottom: 0.75rem;">
-              <div style="width: 24%; height: 100%; background: linear-gradient(90deg, #1E3A8A, #0284C7); border-radius: 9999px;"></div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 1.25rem;">
-              <span>3,800 points to unlock 5% discount</span>
-              <span>24% complete</span>
-            </div>
-
-            <a href="place-order.html?shop_id=2" class="btn btn-outline btn-full btn-sm">Order to Earn More Points</a>
-          </div>
-
+        <div id="rewardsGrid" class="grid-2 gap-6 mb-8">
+          <div class="card card-padded" style="grid-column: 1 / -1; color: var(--color-text-muted);">Loading your loyalty balances...</div>
         </div>
 
         <!-- Rules Box -->
@@ -152,5 +98,61 @@
   <script src="../../js/utils/auth.js"></script>
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const session = await CampusPrint.auth.requireAuth(['customer']);
+      if (!session) return;
+
+      const grid = document.getElementById('rewardsGrid');
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('customer/rewards.php', { method: 'GET' });
+        const balances = (ok && payload.success && payload.data && Array.isArray(payload.data.balances))
+          ? payload.data.balances
+          : [];
+
+        if (balances.length === 0) {
+          grid.innerHTML = `
+            <div class="card card-padded" style="grid-column: 1 / -1; text-align: center; padding: 2.5rem;">
+              <h4 style="color: var(--color-primary); margin-bottom: 0.5rem;">No Loyalty Points Yet</h4>
+              <p style="color: var(--color-text-muted); margin-bottom: 1rem;">Complete and pay for a printing order to start earning loyalty points!</p>
+              <a href="place-order.html" class="btn btn-primary btn-sm">Place Your First Order</a>
+            </div>
+          `;
+          return;
+        }
+
+        grid.innerHTML = balances.map(item => {
+          const pts = Number(item.points_balance || 0);
+          const pct = Math.min(100, Math.round((pts / 5000) * 100));
+          const remaining = Math.max(0, 5000 - pts);
+          return `
+            <div class="card card-padded">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1rem;">
+                <div>
+                  <h4 style="font-size: 1.15rem; color: var(--color-primary);">${item.shop_name}</h4>
+                  <div style="font-size: 0.8rem; color: var(--color-text-muted);">Rate: ${Number(item.loyalty_rate_per_10tk).toFixed(1)} pts per ৳10 spent</div>
+                </div>
+                <span class="badge badge-primary">Active</span>
+              </div>
+              <div style="display:flex; align-items:baseline; gap: 8px; margin-bottom: 0.5rem;">
+                <span style="font-size: 2.5rem; font-weight: 800; color: var(--color-accent); font-family: var(--font-heading);">${pts.toLocaleString()}</span>
+                <span style="color: var(--color-text-secondary); font-size: 0.9rem;">/ 5,000 pts</span>
+              </div>
+              <div style="background: var(--color-bg-light); border-radius: 9999px; height: 10px; overflow: hidden; margin-bottom: 0.75rem;">
+                <div style="width: ${pct}%; height: 100%; background: linear-gradient(90deg, #0284C7, #38BDF8); border-radius: 9999px;"></div>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size: 0.8rem; color: var(--color-text-muted); margin-bottom: 1.25rem;">
+                <span>${remaining.toLocaleString()} points to unlock 5% discount</span>
+                <span>${pct}% complete</span>
+              </div>
+              <a href="place-order.html?shop_id=${item.shop_id}" class="btn btn-outline btn-full btn-sm">Order to Earn More Points</a>
+            </div>
+          `;
+        }).join('');
+      } catch (e) {
+        grid.innerHTML = `<div class="card card-padded" style="grid-column: 1 / -1; color: var(--color-danger);">Failed to load rewards from server.</div>`;
+      }
+    });
+  </script>
 </body>
 </html>

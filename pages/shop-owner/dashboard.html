@@ -79,8 +79,8 @@
         <!-- Header Greeting & Status -->
         <div class="dashboard-header">
           <div>
-            <h1 style="font-size: 1.75rem; color: var(--color-primary); margin-bottom: 0.25rem;">Smart Print Point – Overview</h1>
-            <p>Gate 1, Daffodil Smart City • Owner: Md. Rafiqul Islam</p>
+            <h1 id="ownerShopTitle" style="font-size: 1.75rem; color: var(--color-primary); margin-bottom: 0.25rem;">Shop Dashboard – Overview</h1>
+            <p id="ownerShopSub">Loading shop info...</p>
           </div>
           <div style="display:flex; align-items:center; gap: 10px;">
             <span class="status-badge status-ready">🟢 Shop is OPEN</span>
@@ -92,37 +92,34 @@
         <div class="owner-analytics-grid">
           <div class="stat-card">
             <div class="stat-card-icon green">💰</div>
-            <div class="stat-card-value">৳4,820</div>
-            <div class="stat-card-label">Monthly Verified Sales (COD)</div>
+            <div class="stat-card-value" id="ownerStatSales">৳0</div>
+            <div class="stat-card-label">Verified Sales (COD Paid)</div>
             <div class="stat-card-change up" style="font-size:11px;">* Verified paid orders only</div>
           </div>
 
           <div class="stat-card">
             <div class="stat-card-icon blue">📦</div>
-            <div class="stat-card-value">28</div>
-            <div class="stat-card-label">Total Orders This Month</div>
-            <div class="stat-card-change up">↑ 14% vs last week</div>
+            <div class="stat-card-value" id="ownerStatTotalOrders">0</div>
+            <div class="stat-card-label">Total Shop Orders</div>
           </div>
 
           <div class="stat-card">
             <div class="stat-card-icon yellow">⏳</div>
-            <div class="stat-card-value">1</div>
-            <div class="stat-card-label">Pending / Ready Orders</div>
-            <div style="font-size:11px; color:#D97706; margin-top:4px;">Requires attention</div>
+            <div class="stat-card-value" id="ownerStatPending">0</div>
+            <div class="stat-card-label">Pending / Active Orders</div>
           </div>
 
           <div class="stat-card">
             <div class="stat-card-icon purple">⭐</div>
-            <div class="stat-card-value">4.9</div>
-            <div class="stat-card-label">Customer Rating (142 reviews)</div>
-            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">DIU Top Rated Vendor</div>
+            <div class="stat-card-value" id="ownerStatCompleted">0</div>
+            <div class="stat-card-label">Completed Orders</div>
           </div>
         </div>
 
         <!-- Incoming & Active Orders -->
         <div class="card card-padded mb-6">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.25rem;">
-            <h3 style="font-size: 1.2rem; color: var(--color-primary); margin:0;">Active Orders for Smart Print Point</h3>
+            <h3 id="ownerOrdersHeading" style="font-size: 1.2rem; color: var(--color-primary); margin:0;">Active Orders</h3>
             <a href="manage-orders.html" class="btn btn-outline btn-sm">Manage All Orders</a>
           </div>
 
@@ -140,33 +137,8 @@
                   <th>Quick Action</th>
                 </tr>
               </thead>
-              <tbody>
-                <tr>
-                  <td><strong>#CP-1049</strong></td>
-                  <td>Tanzim Ahmed<br><span style="font-size:11px; color:var(--color-text-muted);">01712345678</span></td>
-                  <td>Algorithms_Lab_Report_04.pdf</td>
-                  <td>Color A4 • 12 pgs (1 copy) • Tape Binding</td>
-                  <td><strong>৳75.00</strong></td>
-                  <td><span class="status-badge status-ready">READY</span></td>
-                  <td><span class="badge badge-warning">Unpaid (COD)</span></td>
-                  <td>
-                    <button class="btn btn-success btn-sm" onclick="markOrderPaid('CP-1049')">
-                      ✓ Mark Paid
-                    </button>
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>#CP-1042</strong></td>
-                  <td>Tanzim Ahmed<br><span style="font-size:11px; color:var(--color-text-muted);">01712345678</span></td>
-                  <td>CSE412_Thesis.pdf</td>
-                  <td>B&W A4 • 48 pgs (2 copies) • Spiral</td>
-                  <td><strong>৳190.00</strong></td>
-                  <td><span class="status-badge status-delivered">COMPLETED</span></td>
-                  <td><span class="badge badge-success">Paid</span></td>
-                  <td>
-                    <span style="font-size:12px; color:var(--color-success); font-weight:600;">Done</span>
-                  </td>
-                </tr>
+              <tbody id="ownerDashOrdersBody">
+                <tr><td colspan="8" class="text-center" style="padding:2rem; color:var(--color-text-muted);">Loading orders...</td></tr>
               </tbody>
             </table>
           </div>
@@ -235,10 +207,82 @@
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
   <script>
-    function markOrderPaid(orderId) {
-      alert(`Payment for order #${orderId} marked as RECEIVED in Cash!\nCustomer loyalty points have been accredited.`);
-      window.location.reload();
+    async function loadOwnerDashboard() {
+      const session = await CampusPrint.auth.requireAuth(['shop_owner']);
+      if (!session) return;
+
+      const shopName = session.shop_name || 'Your Shop';
+      document.getElementById('ownerShopTitle').textContent = `${shopName} – Overview`;
+      document.getElementById('ownerShopSub').textContent = `Owner: ${session.name || session.email}`;
+      document.getElementById('ownerOrdersHeading').textContent = `Recent Orders for ${shopName}`;
+
+      let orders = [];
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/list.php', { method: 'GET' });
+        if (ok && payload.success && Array.isArray(payload.data)) {
+          orders = payload.data;
+        }
+      } catch (e) {}
+
+      const paidSales = orders
+        .filter(o => o.payment_status === 'paid')
+        .reduce((sum, o) => sum + Number(o.total_payable || 0), 0);
+      const pendingCount = orders.filter(o => ['pending', 'accepted', 'processing', 'ready'].includes(o.order_status)).length;
+      const completedCount = orders.filter(o => o.order_status === 'completed').length;
+
+      document.getElementById('ownerStatSales').textContent = `৳${paidSales.toFixed(0)}`;
+      document.getElementById('ownerStatTotalOrders').textContent = orders.length;
+      document.getElementById('ownerStatPending').textContent = pendingCount;
+      document.getElementById('ownerStatCompleted').textContent = completedCount;
+
+      const tbody = document.getElementById('ownerDashOrdersBody');
+      if (orders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding:2rem; color:var(--color-text-muted);">No orders received yet for ${shopName}.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = orders.slice(0, 5).map(order => {
+        const isPaid = order.payment_status === 'paid';
+        const payBadge = isPaid
+          ? `<span class="badge badge-success">Paid</span>`
+          : `<span class="badge badge-warning">Unpaid (COD)</span>`;
+        const actionBtn = isPaid
+          ? `<span style="font-size:12px; color:var(--color-success); font-weight:600;">Done</span>`
+          : `<button class="btn btn-success btn-sm" onclick="markOrderPaid('${order.id}')">✓ Mark Paid</button>`;
+        return `
+          <tr>
+            <td><strong>#${order.id}</strong></td>
+            <td>${order.customer_name}<br><span style="font-size:11px; color:var(--color-text-muted);">${order.customer_phone}</span></td>
+            <td>${order.document_name}</td>
+            <td>${order.print_type.toUpperCase()} ${order.paper_size} • ${order.pages} pgs (${order.copies}x) • ${order.binding || 'None'}</td>
+            <td><strong>৳${Number(order.total_payable).toFixed(2)}</strong></td>
+            <td><span class="status-badge status-${order.order_status}">${order.order_status.toUpperCase()}</span></td>
+            <td>${payBadge}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      }).join('');
     }
+
+    async function markOrderPaid(orderId) {
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/mark_paid.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: orderId })
+        });
+        if (ok && payload.success) {
+          CampusPrint.toast.success('Payment Received', payload.message);
+          await loadOwnerDashboard();
+        } else {
+          alert(payload.message || 'Failed to mark order as paid.');
+        }
+      } catch (e) {
+        alert('Network error updating payment.');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadOwnerDashboard);
   </script>
 </body>
 </html>

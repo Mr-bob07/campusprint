@@ -10,7 +10,7 @@
     return parseInt(params.get('id'), 10) || 1;
   }
 
-  function init() {
+  async function init() {
     const shopId = getShopIdFromUrl();
     const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
     const shop = shops.find(s => s.id === shopId) || shops[0];
@@ -117,10 +117,9 @@
     const orderBtn = document.getElementById('orderNowBtn');
     if (orderBtn) {
       let session = null;
-      try {
-        const raw = localStorage.getItem('cp_session');
-        session = raw ? JSON.parse(raw) : null;
-      } catch (e) {}
+      if (window.CampusPrint && window.CampusPrint.auth) {
+        session = window.CampusPrint.auth.getSession() || await window.CampusPrint.auth.fetchSession();
+      }
 
       // Remove any existing note
       const oldNote = document.getElementById('shopAuthNotice');

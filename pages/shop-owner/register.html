@@ -128,10 +128,12 @@
       }
 
       // Store temp owner data for step 2
-      const ownerName = document.getElementById('ownerName').value;
-      const ownerEmail = document.getElementById('ownerEmail').value;
-      sessionStorage.setItem('cp_temp_owner_name', ownerName);
-      sessionStorage.setItem('cp_temp_owner_email', ownerEmail);
+      const form = e.target;
+      sessionStorage.setItem('cp_temp_owner_name', document.getElementById('ownerName').value.trim());
+      sessionStorage.setItem('cp_temp_owner_phone', document.getElementById('ownerPhone').value.trim());
+      sessionStorage.setItem('cp_temp_owner_email', document.getElementById('ownerEmail').value.trim());
+      sessionStorage.setItem('cp_temp_owner_nid', form.querySelector('[name="nid_number"]').value.trim());
+      sessionStorage.setItem('cp_temp_owner_pass', p1);
 
       window.location.href = "shop-register.html";
     }

@@ -19,15 +19,27 @@
     return parseInt(params.get('shop_id'), 10) || 1;
   }
 
-  // Populate Shop Selection Dropdown
-  function populateShopsDropdown() {
+  let shopsList = [];
+
+  // Populate Shop Selection Dropdown from live MySQL API
+  async function populateShopsDropdown() {
     const select = document.getElementById('selectedShopSelect');
     if (!select) return;
 
-    const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
+    try {
+      const { ok, payload } = await CampusPrint.apiFetch('shops/list.php', { method: 'GET' });
+      if (ok && payload.success && Array.isArray(payload.data) && payload.data.length > 0) {
+        shopsList = payload.data;
+      }
+    } catch (e) {}
+
+    if (shopsList.length === 0 && typeof window.CP_SHOPS !== 'undefined') {
+      shopsList = window.CP_SHOPS;
+    }
+
     const targetShopId = getQueryShopId();
 
-    select.innerHTML = shops.map(shop => 
+    select.innerHTML = shopsList.map(shop => 
       `<option value="${shop.id}" ${shop.id === targetShopId ? 'selected' : ''}>${shop.name} (${shop.address})</option>`
     ).join('');
 
@@ -40,7 +52,7 @@
     if (!select) return;
 
     const shopId = parseInt(select.value, 10);
-    const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
+    const shops = shopsList.length > 0 ? shopsList : ((typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : []);
     currentShop = shops.find(s => s.id === shopId) || shops[0];
 
     // Update shop name in summary
@@ -222,33 +234,33 @@
     document.getElementById('forecastPoints').textContent = `${estimatedPoints} points`;
   };
 
-  // Check Student Authentication
-  function checkStudentAuth() {
-    let session = null;
-    try {
-      const raw = localStorage.getItem('cp_session');
-      session = raw ? JSON.parse(raw) : null;
-    } catch (e) {}
+  // Check Student Authentication via live PHP session
+  async function checkStudentAuth() {
+    const session = await CampusPrint.auth.fetchSession(true);
 
     if (!session || session.role !== 'customer') {
       const shopId = getQueryShopId();
       alert("🔒 Student Login Required!\n\nYou must be signed in with a student account to upload files and place printing orders.\n\nRedirecting you to the student login page...");
       window.location.href = `login.html?redirect=place-order.html&shop_id=${shopId}`;
-      return false;
+      return null;
     }
-    return true;
+
+    const phoneInput = document.getElementById('customerPhone');
+    if (phoneInput && session.phone) {
+      phoneInput.value = session.phone;
+    }
+    const addrInput = document.getElementById('deliveryAddress');
+    if (addrInput && session.delivery_address) {
+      addrInput.value = session.delivery_address;
+    }
+    return session;
   }
 
-  // Handle Order Submit
-  window.handlePlaceOrder = function (e) {
+  // Handle Order Submit -> POST to api/orders/create.php
+  window.handlePlaceOrder = async function (e) {
     e.preventDefault();
 
-    let session = null;
-    try {
-      const raw = localStorage.getItem('cp_session');
-      session = raw ? JSON.parse(raw) : null;
-    } catch (e) {}
-
+    const session = CampusPrint.auth.getSession() || await CampusPrint.auth.fetchSession();
     if (!session || session.role !== 'customer') {
       alert("🔒 Please log in as a student to place an order.");
       const shopId = currentShop ? currentShop.id : 1;
@@ -261,58 +273,37 @@
       return;
     }
 
+    const form = e.target;
+    const formData = new FormData(form);
     const isHome = document.getElementById('delivHome').checked;
-    const areaSelect = document.getElementById('deliveryAreaSelect');
-    const areaId = isHome && areaSelect ? parseInt(areaSelect.value, 10) : null;
-    const address = isHome ? (document.getElementById('deliveryAddress').value || "Hostel Address") : `Pickup at ${currentShop.name}`;
+    if (!isHome) {
+      formData.set('delivery_area_id', '');
+      formData.set('delivery_address', `Pickup at ${currentShop.name}`);
+    }
 
-    const orderId = "CP-" + Math.floor(1000 + Math.random() * 9000);
-    const pages = parseInt(document.getElementById('pageCount').value, 10);
-    const copies = parseInt(document.getElementById('copyCount').value, 10);
-    const totalAmount = parseFloat(document.getElementById('summaryTotalPayable').textContent.replace('৳', ''));
-
-    const newOrder = {
-      id: orderId,
-      customer_id: session.id,
-      customer_name: session.name,
-      customer_phone: document.getElementById('customerPhone').value,
-      shop_id: currentShop.id,
-      shop_name: currentShop.name,
-      document_name: selectedPdfFileName,
-      print_type: document.getElementById('printType').value,
-      paper_size: document.getElementById('paperSize').value,
-      print_side: document.querySelector('input[name="print_side"]:checked').value,
-      pages: pages,
-      copies: copies,
-      binding: document.getElementById('bindingOption').value,
-      lamination: document.getElementById('laminationOption').value,
-      delivery_type: isHome ? 'home_delivery' : 'self_pickup',
-      delivery_area_id: areaId,
-      delivery_address: address,
-      total_payable: totalAmount,
-      payment_method: "COD",
-      payment_status: "unpaid",
-      order_status: "pending",
-      loyalty_points_earned: 0,
-      created_at: new Date().toLocaleString()
-    };
-
-    // Save to localStorage
-    let orders = [];
     try {
-      const saved = localStorage.getItem('cp_orders');
-      if (saved) orders = JSON.parse(saved);
-    } catch (err) {}
-    orders.unshift(newOrder);
-    localStorage.setItem('cp_orders', JSON.stringify(orders));
+      const { ok, payload } = await CampusPrint.apiFetch('orders/create.php', {
+        method: 'POST',
+        body: formData
+      });
 
-    // Redirect to tracking page
-    alert(`🎉 Order #${orderId} placed successfully with ${currentShop.name}!\nPayment: Cash on Delivery / Pickup (৳${totalAmount.toFixed(2)}).`);
-    window.location.href = `track-order.html?order_id=${orderId}`;
+      if (!ok || !payload.success) {
+        alert(payload.message || 'Failed to place order.');
+        return;
+      }
+
+      const orderId = payload.data.order_id;
+      const totalPayable = Number(payload.data.total_payable || 0).toFixed(2);
+      alert(`🎉 Order #${orderId} placed successfully with ${currentShop.name}!\nPayment: Cash on Delivery / Pickup (৳${totalPayable}).`);
+      window.location.href = `track-order.html?order_id=${encodeURIComponent(orderId)}`;
+    } catch (err) {
+      alert('Network error placing order. Make sure XAMPP Apache & MySQL are running.');
+    }
   };
 
-  document.addEventListener('DOMContentLoaded', function () {
-    if (!checkStudentAuth()) return;
-    populateShopsDropdown();
+  document.addEventListener('DOMContentLoaded', async function () {
+    const session = await checkStudentAuth();
+    if (!session) return;
+    await populateShopsDropdown();
   });
 })();

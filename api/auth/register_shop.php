@@ -57,14 +57,17 @@ if (isset($_FILES['trade_license_doc']) && $_FILES['trade_license_doc']['error']
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    // Demo Mode Response
-    jsonResponse(true, 'Shop registered successfully (Demo Mode)! Status: Pending Verification.', [
-        'shop_name' => $shopName,
-        'verification_status' => 'pending'
-    ], 201);
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
+    // Check if email already exists
+    $check = $pdo->prepare("SELECT id FROM users WHERE email = :email LIMIT 1");
+    $check->execute([':email' => $email]);
+    if ($check->fetch()) {
+        jsonResponse(false, 'An account with this email already exists.', null, 409);
+    }
+
     $pdo->beginTransaction();
 
     // 1. Create User
@@ -111,11 +114,22 @@ try {
 
     $pdo->commit();
 
-    jsonResponse(true, 'Shop registration submitted! Admin will verify your trade license credentials.', [
+    $userData = [
+        'id'        => $ownerId,
+        'name'      => $ownerName,
+        'email'     => $email,
+        'phone'     => $phone,
+        'role'      => 'shop_owner',
         'shop_id'   => $shopId,
         'shop_name' => $shopName,
         'status'    => 'pending'
-    ], 201);
+    ];
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $ownerId;
+    $_SESSION['role']    = 'shop_owner';
+    $_SESSION['cp_user'] = $userData;
+
+    jsonResponse(true, 'Shop registration submitted! Admin will verify your trade license credentials.', $userData, 201);
 
 } catch (PDOException $e) {
     if ($pdo->inTransaction()) {

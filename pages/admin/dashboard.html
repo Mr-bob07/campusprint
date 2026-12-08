@@ -502,21 +502,22 @@
       }
     }
 
-    // Populate Tables from Data Layer
-    document.addEventListener('DOMContentLoaded', function () {
-      // 1. Ensure Admin session
-      let session = CampusPrint.auth.getSession();
-      if (!session || session.role !== 'admin') {
-        CampusPrint.auth.setSession({
-          id: 1,
-          name: "Platform Administrator",
-          email: "admin@campusprint.com",
-          role: "admin"
-        });
-      }
+    let adminOrdersCache = [];
 
-      // 2. Populate Shops Table
-      const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
+    // Populate Tables from Live MySQL APIs
+    document.addEventListener('DOMContentLoaded', async function () {
+      const session = await CampusPrint.auth.requireAuth(['admin']);
+      if (!session) return;
+
+      // 1. Fetch Shops from MySQL
+      let shops = [];
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('admin/overview.php', { method: 'GET' });
+        if (ok && payload.success && payload.data) {
+          shops = payload.data.shops || [];
+        }
+      } catch (e) {}
+
       const shopsTbody = document.getElementById('adminShopsBody');
       if (shopsTbody) {
         shopsTbody.innerHTML = shops.map(shop => `
@@ -524,18 +525,24 @@
             <td><strong>#SHP-00${shop.id}</strong></td>
             <td><strong>${shop.name}</strong><br><span style="font-size:11px; color:var(--color-text-muted);">${shop.address}</span></td>
             <td>📍 ${shop.address.split(',')[0]}</td>
-            <td>${shop.owner_name}<br><a href="tel:${shop.phone}" style="font-size:11px;">📞 ${shop.phone}</a></td>
+            <td>${shop.owner_name || ''}<br><a href="tel:${shop.phone}" style="font-size:11px;">📞 ${shop.phone}</a></td>
             <td>⭐ ${shop.rating} (${shop.total_reviews})</td>
-            <td><span class="badge badge-success">Approved (Live)</span></td>
+            <td><span class="badge ${shop.verification_status === 'approved' ? 'badge-success' : 'badge-warning'}">${shop.verification_status}</span></td>
             <td>
-              <button class="btn btn-outline btn-sm" onclick="alert('Viewing Shop Profile for: ${shop.name}\nB&W Rate: ৳${shop.pricing.bw_a4_single}\nColor Rate: ৳${shop.pricing.color_a4_single}')">Inspect</button>
+              <button class="btn btn-outline btn-sm" onclick="alert('Viewing Shop Profile for: ${shop.name}\\nB&W Rate: ৳${shop.bw_a4_single}\\nColor Rate: ৳${shop.color_a4_single}')">Inspect</button>
             </td>
           </tr>
         `).join('');
       }
 
-      // 3. Populate Orders Table
-      const orders = (typeof window.CP_ORDERS !== 'undefined') ? window.CP_ORDERS : [];
+      // 2. Fetch Orders from MySQL
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/list.php', { method: 'GET' });
+        if (ok && payload.success && Array.isArray(payload.data)) {
+          adminOrdersCache = payload.data;
+        }
+      } catch (e) {}
+
       const overviewBody = document.getElementById('overviewOrdersBody');
       const monitoringBody = document.getElementById('monitoringOrdersBody');
 
@@ -546,17 +553,17 @@
           <td>${order.customer_name}</td>
           <td><strong>${order.shop_name}</strong></td>
           <td style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${order.document_name}</td>
-          <td><strong>৳${order.total_payable.toFixed(2)}</strong></td>
+          <td><strong>৳${Number(order.total_payable).toFixed(2)}</strong></td>
           <td>${order.payment_status === 'paid' ? '<span class="badge badge-success">Paid (COD)</span>' : '<span class="badge badge-warning">COD Due</span>'}</td>
           <td><span class="status-badge status-${order.order_status}">${order.order_status.toUpperCase()}</span></td>
         </tr>
       `;
 
       if (overviewBody) {
-        overviewBody.innerHTML = orders.slice(0, 3).map(renderOrderRow).join('');
+        overviewBody.innerHTML = adminOrdersCache.slice(0, 5).map(renderOrderRow).join('');
       }
       if (monitoringBody) {
-        monitoringBody.innerHTML = orders.map(renderOrderRow).join('');
+        monitoringBody.innerHTML = adminOrdersCache.map(renderOrderRow).join('');
       }
     });
 
@@ -570,7 +577,7 @@
 
     // Order monitoring filter
     function filterAdminOrders(status) {
-      let orders = (typeof window.CP_ORDERS !== 'undefined') ? window.CP_ORDERS : [];
+      let orders = [...adminOrdersCache];
       if (status !== 'all') {
         orders = orders.filter(o => o.order_status === status);
       }
@@ -583,7 +590,7 @@
             <td>${order.customer_name}</td>
             <td><strong>${order.shop_name}</strong></td>
             <td style="max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${order.document_name}</td>
-            <td><strong>৳${order.total_payable.toFixed(2)}</strong></td>
+            <td><strong>৳${Number(order.total_payable).toFixed(2)}</strong></td>
             <td>${order.payment_status === 'paid' ? '<span class="badge badge-success">Paid (COD)</span>' : '<span class="badge badge-warning">COD Due</span>'}</td>
             <td><span class="status-badge status-${order.order_status}">${order.order_status.toUpperCase()}</span></td>
           </tr>

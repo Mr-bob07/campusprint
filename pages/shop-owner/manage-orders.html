@@ -87,17 +87,22 @@
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
   <script>
-    function renderOwnerOrders() {
-      let orders = (typeof window.CP_ORDERS !== 'undefined') ? window.CP_ORDERS : [];
-      try {
-        const saved = localStorage.getItem('cp_orders');
-        if (saved) orders = JSON.parse(saved);
-      } catch (e) {}
-
-      // Filter to Smart Print Point (shop id 1)
-      const shopOrders = orders.filter(o => o.shop_id === 1 || o.shop_name.includes("Smart"));
+    async function renderOwnerOrders() {
       const tbody = document.getElementById('ownerOrdersTableBody');
       if (!tbody) return;
+
+      let shopOrders = [];
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/list.php', { method: 'GET' });
+        if (ok && payload.success && Array.isArray(payload.data)) {
+          shopOrders = payload.data;
+        }
+      } catch (e) {}
+
+      if (shopOrders.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding: 3rem 1rem; color: var(--color-text-muted);">No orders found for your shop yet.</td></tr>`;
+        return;
+      }
 
       tbody.innerHTML = shopOrders.map(order => {
         const isPaid = order.payment_status === 'paid';
@@ -131,13 +136,13 @@
           <tr>
             <td><strong>#${order.id}</strong><br><span style="font-size:11px; color:var(--color-text-muted);">${order.created_at}</span></td>
             <td><strong>${order.customer_name}</strong><br><a href="tel:${order.customer_phone}" style="font-size:11px;">📞 ${order.customer_phone}</a></td>
-            <td><span style="font-weight:600;">${order.document_name}</span><br><span style="font-size:11px; color:var(--color-accent);">[Download PDF]</span></td>
+            <td><span style="font-weight:600;">${order.document_name}</span></td>
             <td style="font-size:12px;">
               ${order.print_type.toUpperCase()} • ${order.paper_size} (${order.print_side})<br>
               ${order.pages} pgs × ${order.copies} set(s)<br>
               <strong>${order.binding || 'No Binding'}</strong>
             </td>
-            <td><strong style="font-size:1.05rem; color:var(--color-primary);">৳${order.total_payable.toFixed(2)}</strong></td>
+            <td><strong style="font-size:1.05rem; color:var(--color-primary);">৳${Number(order.total_payable).toFixed(2)}</strong></td>
             <td><span class="status-badge status-${order.order_status}">${order.order_status.toUpperCase()}</span></td>
             <td>${payBadge}</td>
             <td>${actionButtons}</td>
@@ -146,31 +151,47 @@
       }).join('');
     }
 
-    function updateOrderStatus(orderId, newStatus) {
-      let orders = JSON.parse(localStorage.getItem('cp_orders') || '[]');
-      const target = orders.find(o => o.id === orderId);
-      if (target) {
-        target.order_status = newStatus;
-        localStorage.setItem('cp_orders', JSON.stringify(orders));
-        CampusPrint.toast.success("Order Updated", `Order #${orderId} marked as ${newStatus.toUpperCase()}`);
-        renderOwnerOrders();
+    async function updateOrderStatus(orderId, newStatus) {
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/update_status.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: orderId, new_status: newStatus })
+        });
+        if (ok && payload.success) {
+          CampusPrint.toast.success("Order Updated", `Order #${orderId} marked as ${newStatus.toUpperCase()}`);
+          await renderOwnerOrders();
+        } else {
+          CampusPrint.toast.error("Update Failed", payload.message || "Could not update order.");
+        }
+      } catch (e) {
+        CampusPrint.toast.error("Error", "Network error updating order status.");
       }
     }
 
-    function markPaymentPaid(orderId) {
-      let orders = JSON.parse(localStorage.getItem('cp_orders') || '[]');
-      const target = orders.find(o => o.id === orderId);
-      if (target) {
-        target.payment_status = 'paid';
-        // Accredit loyalty points on paid completion
-        target.loyalty_points_earned = Math.floor((target.total_payable / 10) * 2.0);
-        localStorage.setItem('cp_orders', JSON.stringify(orders));
-        CampusPrint.toast.success("Payment Received!", `Cash payment for #${orderId} verified. Customer awarded ${target.loyalty_points_earned} loyalty points.`);
-        renderOwnerOrders();
+    async function markPaymentPaid(orderId) {
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('orders/mark_paid.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ order_id: orderId })
+        });
+        if (ok && payload.success) {
+          CampusPrint.toast.success("Payment Received!", payload.message);
+          await renderOwnerOrders();
+        } else {
+          CampusPrint.toast.error("Failed", payload.message || "Could not mark payment.");
+        }
+      } catch (e) {
+        CampusPrint.toast.error("Error", "Network error confirming payment.");
       }
     }
 
-    document.addEventListener('DOMContentLoaded', renderOwnerOrders);
+    document.addEventListener('DOMContentLoaded', async function () {
+      const session = await CampusPrint.auth.requireAuth(['shop_owner']);
+      if (!session) return;
+      await renderOwnerOrders();
+    });
   </script>
 </body>
 </html>

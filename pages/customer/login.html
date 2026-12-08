@@ -124,20 +124,23 @@
       }
     });
 
-    function handleCustomerLogin(e) {
+    async function handleCustomerLogin(e) {
       e.preventDefault();
-      const email = document.getElementById('loginEmail').value;
-      CampusPrint.auth.setSession({
-        id: 101,
-        name: "Tanzim Ahmed",
-        email: email,
-        university: "Daffodil International University",
-        role: "customer"
-      });
-      CampusPrint.toast.success("Login Successful!", "Redirecting to your order...");
-      setTimeout(() => {
-        window.location.href = getRedirectTarget();
-      }, 600);
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      try {
+        await CampusPrint.auth.login(email, password);
+        CampusPrint.toast.success("Login Successful!", "Redirecting...");
+        setTimeout(() => {
+          window.location.href = getRedirectTarget();
+        }, 400);
+      } catch (err) {
+        if (CampusPrint.toast) {
+          CampusPrint.toast.error("Login Failed", err.message);
+        } else {
+          alert(err.message);
+        }
+      }
     }
   </script>
 </body>

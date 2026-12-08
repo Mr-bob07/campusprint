@@ -81,7 +81,12 @@
 
   function resolvePath(href) {
     if (href.startsWith('/')) {
-      // Absolute path from project root – resolve relative to current page
+      const navScript = document.querySelector('script[src*="js/components/navbar.js"]');
+      const base = (window.CampusPrint && window.CampusPrint.baseUrl)
+        || (navScript ? navScript.src.replace(/js\/components\/navbar\.js.*$/, '') : '');
+      if (base) {
+        return base + href.replace(/^\/+/, '');
+      }
       const root = resolveRoot();
       return root ? root + href : '.' + href;
     }
@@ -92,12 +97,10 @@
      GET CURRENT SESSION
   ----------------------------------------------------------------------- */
   function getSession() {
-    try {
-      const raw = localStorage.getItem('cp_session');
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      return null;
+    if (window.CampusPrint && window.CampusPrint.auth && typeof window.CampusPrint.auth.getSession === 'function') {
+      return window.CampusPrint.auth.getSession();
     }
+    return null;
   }
 
   /* -----------------------------------------------------------------------
@@ -350,6 +353,10 @@
     placeholder.innerHTML = buildNavbar();
     setupScrollHandler();
     setupOutsideClick();
+
+    if (window.CampusPrint && window.CampusPrint.auth && typeof window.CampusPrint.auth.fetchSession === 'function') {
+      window.CampusPrint.auth.fetchSession();
+    }
   }
 
   // Auto-init when DOM is ready

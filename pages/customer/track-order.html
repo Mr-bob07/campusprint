@@ -74,31 +74,37 @@
   <script>
     function getQueryOrderId() {
       const params = new URLSearchParams(window.location.search);
-      return params.get('order_id') || 'CP-1049';
+      return params.get('order_id') || '';
     }
 
     function searchOrder() {
       const id = document.getElementById('trackInput').value.trim();
       if (id) {
-        window.location.href = `track-order.html?order_id=${id}`;
+        window.location.href = `track-order.html?order_id=${encodeURIComponent(id)}`;
       }
     }
 
-    function renderOrderTracking(orderId) {
-      let orders = (typeof window.CP_ORDERS !== 'undefined') ? window.CP_ORDERS : [];
-      try {
-        const saved = localStorage.getItem('cp_orders');
-        if (saved) orders = JSON.parse(saved);
-      } catch (e) {}
-
-      const order = orders.find(o => o.id === orderId) || orders[0];
+    async function renderOrderTracking(orderId) {
       const container = document.getElementById('trackResultContainer');
       if (!container) return;
 
+      let orders = [];
+      try {
+        const endpoint = orderId ? `orders/list.php?order_id=${encodeURIComponent(orderId)}` : 'orders/list.php';
+        const { ok, payload } = await CampusPrint.apiFetch(endpoint, { method: 'GET' });
+        if (ok && payload.success && Array.isArray(payload.data)) {
+          orders = payload.data;
+        }
+      } catch (e) {}
+
+      const order = orderId ? orders.find(o => o.id === orderId) : orders[0];
+
       if (!order) {
-        container.innerHTML = `<div class="empty-state"><h3>Order Not Found</h3><p>We could not find order ${orderId}.</p></div>`;
+        container.innerHTML = `<div class="empty-state"><h3>No Order Found</h3><p>${orderId ? `We could not find order #${orderId} in your account.` : 'You have not placed any orders yet.'}</p></div>`;
         return;
       }
+
+      document.getElementById('trackInput').value = order.id;
 
       // Determine step active index
       const steps = ['pending', 'accepted', 'processing', 'ready', 'completed'];
@@ -165,7 +171,7 @@
               <div><strong>Payment Method:</strong> Cash on Delivery (COD)</div>
               <div><strong>Payment Status:</strong> ${order.payment_status === 'paid' ? '<span class="badge badge-success">Paid</span>' : '<span class="badge badge-warning">COD Due</span>'}</div>
               <div style="font-size:1.15rem; font-weight:700; color:var(--color-primary); margin-top:8px; padding-top:8px; border-top:1px solid #E2E8F0;">
-                Total Payable: ৳${order.total_payable.toFixed(2)}
+                Total Payable: ৳${Number(order.total_payable).toFixed(2)}
               </div>
             </div>
           </div>
@@ -173,10 +179,12 @@
       `;
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
+    document.addEventListener('DOMContentLoaded', async function () {
+      const session = await CampusPrint.auth.requireAuth(['customer']);
+      if (!session) return;
       const orderId = getQueryOrderId();
       document.getElementById('trackInput').value = orderId;
-      renderOrderTracking(orderId);
+      await renderOrderTracking(orderId);
     });
   </script>
 </body>

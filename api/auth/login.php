@@ -27,23 +27,8 @@ if (empty($email) || empty($password)) {
 
 $pdo = getDBConnection();
 
-// Fallback to demo login if MySQL is not currently running on host
 if ($pdo === null) {
-    if ($email === 'student@diu.edu.bd') {
-        $user = ['id' => 101, 'email' => $email, 'role' => 'customer', 'name' => 'Tanzim Ahmed'];
-        $_SESSION['cp_user'] = $user;
-        jsonResponse(true, 'Login successful (Demo Mode)', $user);
-    } elseif ($email === 'smartprint.diu@gmail.com') {
-        $user = ['id' => 201, 'email' => $email, 'role' => 'shop_owner', 'name' => 'Md. Rafiqul Islam', 'shop_id' => 1];
-        $_SESSION['cp_user'] = $user;
-        jsonResponse(true, 'Login successful (Demo Mode)', $user);
-    } elseif ($email === 'admin@campusprint.com') {
-        $user = ['id' => 1, 'email' => $email, 'role' => 'admin', 'name' => 'Platform Administrator'];
-        $_SESSION['cp_user'] = $user;
-        jsonResponse(true, 'Login successful (Demo Mode)', $user);
-    } else {
-        jsonResponse(false, 'Database connection offline. Please test with demo credentials or start XAMPP MySQL.', null, 503);
-    }
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
@@ -51,6 +36,18 @@ try {
     $stmt = $pdo->prepare("SELECT id, email, password, phone, role, is_active FROM users WHERE email = :email LIMIT 1");
     $stmt->execute([':email' => $email]);
     $user = $stmt->fetch();
+
+    // Upgrade legacy placeholder seed hash on first valid login
+    $placeholderHash = '$2y$10$EIXzaYVK1fsbw1ZfbX3OXePaWxn96p36WQ6G6W9S4s2Q1wQZ6iLma';
+    if ($user && $user['password'] === $placeholderHash) {
+        $expectedDemoPass = ($user['role'] === 'admin') ? 'Admin@2026' : 'demo1234';
+        if ($password === $expectedDemoPass) {
+            $newHash = password_hash($expectedDemoPass, PASSWORD_BCRYPT);
+            $upd = $pdo->prepare("UPDATE users SET password = :pw WHERE id = :id");
+            $upd->execute([':pw' => $newHash, ':id' => $user['id']]);
+            $user['password'] = $newHash;
+        }
+    }
 
     if (!$user || !password_verify($password, $user['password'])) {
         jsonResponse(false, 'Invalid email or password.', null, 401);
@@ -90,6 +87,9 @@ try {
         }
     }
 
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = (int)$user['id'];
+    $_SESSION['role']    = $user['role'];
     $_SESSION['cp_user'] = $userData;
     jsonResponse(true, 'Login successful!', $userData);
 

@@ -15,11 +15,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse(false, 'Method Not Allowed', null, 405);
 }
 
+$authUser = requireAuth('shop_owner');
+$ownerId  = (int)$_SESSION['user_id'];
+
 $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
 
 $orderId   = trim($input['order_id'] ?? '');
 $newStatus = trim($input['new_status'] ?? '');
-$shopId    = (int)($input['shop_id'] ?? 1);
 
 $validStatuses = ['pending', 'accepted', 'processing', 'ready', 'completed', 'cancelled'];
 
@@ -30,12 +32,18 @@ if (empty($orderId) || !in_array($newStatus, $validStatuses, true)) {
 $pdo = getDBConnection();
 
 if ($pdo === null) {
-    jsonResponse(true, "Order #{$orderId} status updated to {$newStatus} (Demo Mode).");
+    jsonResponse(false, 'Database connection offline. Please start XAMPP MySQL.', null, 503);
 }
 
 try {
-    // Strict Vendor Isolation: verify that the order belongs to this shop
-    $checkStmt = $pdo->prepare("SELECT id, shop_id, order_status FROM orders WHERE id = :oid LIMIT 1");
+    // Strict Vendor Isolation: verify that the order belongs to a shop owned by $_SESSION['user_id']
+    $checkStmt = $pdo->prepare("
+        SELECT o.id, o.shop_id, o.order_status, s.owner_id
+        FROM orders o
+        JOIN shops s ON s.id = o.shop_id
+        WHERE o.id = :oid
+        LIMIT 1
+    ");
     $checkStmt->execute([':oid' => $orderId]);
     $order = $checkStmt->fetch();
 
@@ -43,7 +51,7 @@ try {
         jsonResponse(false, 'Order not found.', null, 404);
     }
 
-    if ((int)$order['shop_id'] !== $shopId) {
+    if ((int)$order['owner_id'] !== $ownerId) {
         jsonResponse(false, 'Forbidden. This shop does not own this order record.', null, 403);
     }
 
