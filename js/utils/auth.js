@@ -349,14 +349,25 @@
       const bindingCost = binding === 'spiral' ? (p.binding_spiral || 25) * copies
         : binding === 'tape' ? (p.binding_tape || 15) * copies
         : binding === 'hardcover' ? (p.binding_hardcover || 120) * copies : 0;
-      const laminationCost = lamination === 'A4' ? (p.lamination_a4 || 12) * copies
-        : lamination === 'A3' ? (p.lamination_a3 || 25) * copies : 0;
+      const laminationCost = (lamination === 'lamination_a4' || lamination === 'A4') ? (p.lamination_a4 || 12) * copies
+        : (lamination === 'lamination_a3' || lamination === 'A3') ? (p.lamination_a3 || 25) * copies : 0;
       let deliveryCharge = 0;
       if (deliveryType === 'home_delivery' && shop && Array.isArray(shop.delivery_areas)) {
         const area = shop.delivery_areas.find(a => Number(a.location_id) === delivAreaId);
         deliveryCharge = area ? Number(area.charge) : 20;
       }
-      const totalPayable = Math.max(0, printingCost + bindingCost + laminationCost + deliveryCharge);
+      const subtotal = printingCost + bindingCost + laminationCost + deliveryCharge;
+      const couponCode = String(body.coupon_code || '').trim().toUpperCase();
+      const couponRules = {
+        CAMPUSSTART: { pct: 5, min: 150 },
+        DIUEXAM10: { pct: 10, min: 100 },
+        THESIS2026: { pct: 15, min: 300 }
+      };
+      let discountAmount = 0;
+      if (couponCode && couponRules[couponCode] && subtotal >= couponRules[couponCode].min) {
+        discountAmount = Math.round(subtotal * (couponRules[couponCode].pct / 100) * 100) / 100;
+      }
+      const totalPayable = Math.max(0, subtotal - discountAmount);
       const docFile = body.document;
       const docName = (docFile && docFile.name) ? docFile.name : (String(body.document_name || 'document.pdf'));
       const orderId = 'CP-' + Math.floor(100000 + Math.random() * 900000);
@@ -382,7 +393,7 @@
         binding_cost: bindingCost,
         lamination_cost: laminationCost,
         delivery_charge: deliveryCharge,
-        discount_amount: 0,
+        discount_amount: discountAmount,
         total_payable: totalPayable,
         payment_method: 'cod',
         payment_status: 'pending',

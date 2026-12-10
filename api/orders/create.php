@@ -110,23 +110,39 @@ try {
         $deliveryCharge = $areaRow ? (float)$areaRow['delivery_charge'] : 30.00;
     }
 
-    // 6. Total Payable
-    $totalPayable = $printingCost + $bindingCost + $laminationCost + $deliveryCharge;
+    // 6. Coupon Discount (Optional)
+    $couponCode = strtoupper(trim((string)($_POST['coupon_code'] ?? '')));
+    $subtotal = $printingCost + $bindingCost + $laminationCost + $deliveryCharge;
+    $discountAmount = 0.00;
+    $couponRules = [
+        'CAMPUSSTART' => ['pct' => 5,  'min' => 150],
+        'DIUEXAM10'   => ['pct' => 10, 'min' => 100],
+        'THESIS2026'  => ['pct' => 15, 'min' => 300],
+    ];
+    if ($couponCode !== '' && isset($couponRules[$couponCode])) {
+        $rule = $couponRules[$couponCode];
+        if ($subtotal >= $rule['min']) {
+            $discountAmount = round($subtotal * ($rule['pct'] / 100), 2);
+        }
+    }
 
-    // 7. Insert Order (Prepared Statement)
+    // 7. Total Payable
+    $totalPayable = max(0.00, $subtotal - $discountAmount);
+
+    // 8. Insert Order (Prepared Statement)
     $orderStmt = $pdo->prepare("
         INSERT INTO orders (
             id, customer_id, shop_id, document_name, document_path,
             print_type, paper_size, print_side, pages, copies,
             binding, lamination, delivery_type, delivery_area_id, delivery_address,
             customer_phone, printing_cost, binding_cost, lamination_cost, delivery_charge,
-            total_payable, payment_method, payment_status, order_status
+            discount_amount, total_payable, payment_method, payment_status, order_status
         ) VALUES (
             :id, :cid, :sid, :doc_name, :doc_path,
             :ptype, :psize, :pside, :pages, :copies,
             :binding, :lam, :deliv_type, :area_id, :addr,
             :phone, :pcost, :bcost, :lcost, :dcharge,
-            :total, 'COD', 'unpaid', 'pending'
+            :discount, :total, 'COD', 'unpaid', 'pending'
         )
     ");
 
@@ -151,6 +167,7 @@ try {
         ':bcost'      => $bindingCost,
         ':lcost'      => $laminationCost,
         ':dcharge'    => $deliveryCharge,
+        ':discount'   => $discountAmount,
         ':total'      => $totalPayable
     ]);
 

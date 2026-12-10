@@ -240,9 +240,24 @@
               <span class="amount" id="summaryDeliveryCost">৳0.00</span>
             </div>
 
-            <!-- Discount Line (Redeemable from loyalty points) -->
+            <!-- Coupon / Promo Code Input -->
+            <div style="margin: 0.75rem 0; padding: 0.75rem; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px;">
+              <label for="couponCodeInput" style="display:block; font-size:0.75rem; font-weight:700; color:var(--color-primary); margin-bottom:6px;">
+                🏷️ Have a Coupon Code?
+              </label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="couponCodeInput" class="form-input" placeholder="e.g. CAMPUSSTART" style="text-transform:uppercase; padding:6px 10px; font-size:0.825rem;" />
+                <button type="button" id="applyCouponBtn" class="btn btn-primary btn-sm" onclick="applyCouponCode()" style="white-space:nowrap;">Apply</button>
+              </div>
+              <div id="couponStatusMsg" style="font-size:0.75rem; margin-top:6px; color:var(--color-text-muted);">
+                Try: <code style="cursor:pointer; color:var(--color-accent);" onclick="document.getElementById('couponCodeInput').value='CAMPUSSTART';applyCouponCode();">CAMPUSSTART</code> (5% off ≥৳150) •
+                <code style="cursor:pointer; color:var(--color-accent);" onclick="document.getElementById('couponCodeInput').value='DIUEXAM10';applyCouponCode();">DIUEXAM10</code> (10% off ≥৳100)
+              </div>
+            </div>
+
+            <!-- Discount Line (Coupon or Loyalty) -->
             <div class="price-line" id="summaryDiscountLine" style="display:none;">
-              <span>Loyalty Discount</span>
+              <span id="summaryDiscountLabel">Coupon Discount</span>
               <span class="amount discount-amount" id="summaryDiscountAmount">−৳0.00</span>
             </div>
 
@@ -270,6 +285,43 @@
     </div>
 
   </main>
+
+  <!-- Daraz-Style Order Confirmation Modal -->
+  <div id="orderSuccessModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); backdrop-filter:blur(4px); z-index:9999; align-items:center; justify-content:center; padding:1rem;">
+    <div style="background:#FFFFFF; border-radius:20px; max-width:440px; width:100%; padding:2rem; text-align:center; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); animation:fadeInUp 0.25s ease;">
+      <div style="width:68px; height:68px; border-radius:50%; background:#DCFCE7; color:#16A34A; font-size:34px; display:flex; align-items:center; justify-content:center; margin:0 auto 1rem; border:4px solid #BBF7D0;">
+        ✓
+      </div>
+      <h2 style="font-size:1.5rem; font-weight:800; color:#0F172A; margin-bottom:0.35rem;">Order Confirmed!</h2>
+      <p style="font-size:0.875rem; color:#64748B; margin-bottom:1.25rem;">
+        Your print request has been sent to <strong id="modalShopName" style="color:var(--color-primary);">Smart Print Point</strong>
+      </p>
+
+      <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:12px; padding:1rem; text-align:left; font-size:0.85rem; margin-bottom:1.25rem; display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between;">
+          <span style="color:#64748B;">Order ID</span>
+          <strong id="modalOrderId" style="color:#0F172A; font-family:monospace;">#CP-000000</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between;">
+          <span style="color:#64748B;">Payment Method</span>
+          <strong style="color:#0F172A;">Cash on Delivery / Pickup</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; border-top:1px dashed #CBD5E1; padding-top:8px;">
+          <span style="color:#64748B;">Total Payable</span>
+          <strong id="modalTotalPayable" style="color:var(--color-primary); font-size:1.05rem;">৳0.00</strong>
+        </div>
+      </div>
+
+      <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px; padding:8px 12px; font-size:0.8rem; color:#1E40AF; margin-bottom:1.5rem;">
+        🎁 You will earn <strong id="modalPointsEarned">0 points</strong> once this order is completed &amp; paid!
+      </div>
+
+      <div style="display:flex; gap:10px;">
+        <a id="modalTrackBtn" href="track-order.html" class="btn btn-primary" style="flex:1;">📍 Track Order</a>
+        <a href="my-orders.html" class="btn btn-outline" style="flex:1;">📦 My Orders</a>
+      </div>
+    </div>
+  </div>
 
   <!-- Footer Placeholder -->
   <div id="footer-placeholder"></div>

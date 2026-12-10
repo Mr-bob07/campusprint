@@ -120,6 +120,40 @@
     }
   };
 
+  const COUPON_RULES = {
+    CAMPUSSTART: { pct: 5, min: 150 },
+    DIUEXAM10: { pct: 10, min: 100 },
+    THESIS2026: { pct: 15, min: 300 }
+  };
+  let appliedCoupon = null;
+
+  window.applyCouponCode = function () {
+    const input = document.getElementById('couponCodeInput');
+    const msgEl = document.getElementById('couponStatusMsg');
+    if (!input || !msgEl) return;
+
+    const code = input.value.trim().toUpperCase();
+    if (!code) {
+      appliedCoupon = null;
+      msgEl.style.color = '#DC2626';
+      msgEl.textContent = 'Please enter a coupon code.';
+      calculateLivePrice();
+      return;
+    }
+
+    const rule = COUPON_RULES[code];
+    if (!rule) {
+      appliedCoupon = null;
+      msgEl.style.color = '#DC2626';
+      msgEl.textContent = `❌ Invalid coupon "${code}". Try CAMPUSSTART or DIUEXAM10.`;
+      calculateLivePrice();
+      return;
+    }
+
+    appliedCoupon = { code, pct: rule.pct, min: rule.min };
+    calculateLivePrice();
+  };
+
   // LIVE PRICE CALCULATOR CORE FORMULA
   window.calculateLivePrice = function () {
     if (!currentShop) return;
@@ -189,11 +223,39 @@
       updateDeliveryChargeHint();
     }
 
-    // 6. Discount (0 for fresh orders)
-    const discount = 0;
+    // 6. Coupon Discount
+    const subtotal = printingCost + bindingCost + laminationCost + deliveryCharge;
+    let discount = 0;
+    const discountLine = document.getElementById('summaryDiscountLine');
+    const discountLabel = document.getElementById('summaryDiscountLabel');
+    const discountAmtEl = document.getElementById('summaryDiscountAmount');
+    const couponMsgEl = document.getElementById('couponStatusMsg');
+
+    if (appliedCoupon) {
+      if (subtotal >= appliedCoupon.min) {
+        discount = Math.round(subtotal * (appliedCoupon.pct / 100) * 100) / 100;
+        if (discountLine && discountLabel && discountAmtEl) {
+          discountLabel.textContent = `Coupon (${appliedCoupon.code} • ${appliedCoupon.pct}% OFF)`;
+          discountAmtEl.textContent = `−৳${discount.toFixed(2)}`;
+          discountLine.style.display = 'flex';
+        }
+        if (couponMsgEl) {
+          couponMsgEl.style.color = '#059669';
+          couponMsgEl.textContent = `✅ Coupon "${appliedCoupon.code}" applied! You save ৳${discount.toFixed(2)}.`;
+        }
+      } else {
+        if (discountLine) discountLine.style.display = 'none';
+        if (couponMsgEl) {
+          couponMsgEl.style.color = '#D97706';
+          couponMsgEl.textContent = `⚠️ "${appliedCoupon.code}" requires a minimum order of ৳${appliedCoupon.min}.`;
+        }
+      }
+    } else if (discountLine) {
+      discountLine.style.display = 'none';
+    }
 
     // 7. Final Total Payable
-    const totalPayable = printingCost + bindingCost + laminationCost + deliveryCharge - discount;
+    const totalPayable = Math.max(0, subtotal - discount);
 
     // 8. Update UI summary
     const typeLabel = printType === 'bw' ? 'B&W' : 'Color';
@@ -280,6 +342,9 @@
       formData.set('delivery_area_id', '');
       formData.set('delivery_address', `Pickup at ${currentShop.name}`);
     }
+    if (appliedCoupon) {
+      formData.set('coupon_code', appliedCoupon.code);
+    }
 
     try {
       const { ok, payload } = await CampusPrint.apiFetch('orders/create.php', {
@@ -288,16 +353,36 @@
       });
 
       if (!ok || !payload.success) {
-        alert(payload.message || 'Failed to place order.');
+        if (CampusPrint.toast) {
+          CampusPrint.toast.error('Order Failed', payload.message || 'Failed to place order.');
+        } else {
+          alert(payload.message || 'Failed to place order.');
+        }
         return;
       }
 
       const orderId = payload.data.order_id;
       const totalPayable = Number(payload.data.total_payable || 0).toFixed(2);
-      alert(`🎉 Order #${orderId} placed successfully with ${currentShop.name}!\nPayment: Cash on Delivery / Pickup (৳${totalPayable}).`);
-      window.location.href = `track-order.html?order_id=${encodeURIComponent(orderId)}`;
+      const pointsRate = currentShop.loyalty_rate_per_10tk || 1.0;
+      const pointsEarned = Math.floor((Number(totalPayable) / 10) * pointsRate);
+
+      const modal = document.getElementById('orderSuccessModal');
+      if (modal) {
+        document.getElementById('modalShopName').textContent = currentShop.name;
+        document.getElementById('modalOrderId').textContent = `#${orderId}`;
+        document.getElementById('modalTotalPayable').textContent = `৳${totalPayable}`;
+        document.getElementById('modalPointsEarned').textContent = `${pointsEarned} points`;
+        document.getElementById('modalTrackBtn').href = `track-order.html?order_id=${encodeURIComponent(orderId)}`;
+        modal.style.display = 'flex';
+      } else {
+        window.location.href = `track-order.html?order_id=${encodeURIComponent(orderId)}`;
+      }
     } catch (err) {
-      alert('Network error placing order. Make sure XAMPP Apache & MySQL are running.');
+      if (CampusPrint.toast) {
+        CampusPrint.toast.error('Network Error', 'Could not place order.');
+      } else {
+        alert('Network error placing order.');
+      }
     }
   };
 
