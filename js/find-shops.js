@@ -32,6 +32,21 @@
     }
   }
 
+  let loadedShops = [];
+
+  async function loadApprovedShops() {
+    try {
+      if (window.CampusPrint && typeof window.CampusPrint.apiFetch === 'function') {
+        const { ok, payload } = await window.CampusPrint.apiFetch('shops/list.php', { method: 'GET' });
+        if (ok && payload && payload.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          loadedShops = payload.data.map(s => Object.assign({ services: ['B&W Print', 'Color Print', 'Spiral Binding'], delivery_areas: [] }, s));
+          return;
+        }
+      }
+    } catch (e) {}
+    loadedShops = (typeof window.CP_SHOPS !== 'undefined') ? [...window.CP_SHOPS] : [];
+  }
+
   // Filter and Sort shops
   window.applyFilters = function () {
     const locId = document.getElementById('filterLocation').value;
@@ -43,7 +58,7 @@
     // Selected services
     const selectedServices = Array.from(document.querySelectorAll('.service-checkbox:checked')).map(cb => cb.value);
 
-    let shops = (typeof window.CP_SHOPS !== 'undefined') ? [...window.CP_SHOPS] : [];
+    let shops = loadedShops.length > 0 ? [...loadedShops] : ((typeof window.CP_SHOPS !== 'undefined') ? [...window.CP_SHOPS] : []);
 
     // Filter by location
     if (locId) {
@@ -183,8 +198,9 @@
     }).join('');
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  document.addEventListener('DOMContentLoaded', async function () {
     populateLocationDropdown();
+    await loadApprovedShops();
     const query = getQueryParams();
     if (query.location_id) {
       const locSelect = document.getElementById('filterLocation');

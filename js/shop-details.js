@@ -12,8 +12,16 @@
 
   async function init() {
     const shopId = getShopIdFromUrl();
-    const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
-    const shop = shops.find(s => s.id === shopId) || shops[0];
+    let shops = (typeof window.CP_SHOPS !== 'undefined') ? [...window.CP_SHOPS] : [];
+    try {
+      if (window.CampusPrint && typeof window.CampusPrint.apiFetch === 'function') {
+        const { ok, payload } = await window.CampusPrint.apiFetch('shops/list.php', { method: 'GET' });
+        if (ok && payload && payload.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          shops = payload.data.map(s => Object.assign({ services: ['B&W Print', 'Color Print', 'Spiral Binding'], delivery_areas: [] }, s));
+        }
+      }
+    } catch (e) {}
+    const shop = shops.find(s => Number(s.id) === shopId) || shops[0];
 
     if (!shop) {
       alert("Shop not found.");

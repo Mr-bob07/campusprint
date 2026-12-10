@@ -52,6 +52,22 @@
           </div>
         </div>
 
+        <!-- Payment & Order Summary Cards -->
+        <div class="grid-3 gap-4 mb-6">
+          <div class="card card-padded" style="padding:1rem 1.25rem;">
+            <div style="font-size:0.8rem; color:var(--color-text-muted);">Total Orders</div>
+            <div id="summaryTotalOrders" style="font-size:1.5rem; font-weight:800; color:var(--color-primary);">0</div>
+          </div>
+          <div class="card card-padded" style="padding:1rem 1.25rem; border-left:4px solid #F59E0B;">
+            <div style="font-size:0.8rem; color:var(--color-text-muted);">Pending Payment (COD Due)</div>
+            <div id="summaryPendingAmount" style="font-size:1.5rem; font-weight:800; color:#D97706;">৳0.00 (0)</div>
+          </div>
+          <div class="card card-padded" style="padding:1rem 1.25rem; border-left:4px solid #10B981;">
+            <div style="font-size:0.8rem; color:var(--color-text-muted);">Paid in Cash</div>
+            <div id="summaryPaidAmount" style="font-size:1.5rem; font-weight:800; color:#059669;">৳0.00 (0)</div>
+          </div>
+        </div>
+
         <div class="card card-padded">
           <div class="table-wrapper">
             <table class="table">
@@ -100,15 +116,31 @@
       } catch (e) {}
 
       if (shopOrders.length === 0) {
+        document.getElementById('summaryTotalOrders').textContent = '0';
+        document.getElementById('summaryPendingAmount').textContent = '৳0.00 (0)';
+        document.getElementById('summaryPaidAmount').textContent = '৳0.00 (0)';
         tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding: 3rem 1rem; color: var(--color-text-muted);">No orders found for your shop yet.</td></tr>`;
         return;
       }
 
+      const activeOrders = shopOrders.filter(o => o.order_status !== 'cancelled');
+      const pendingPayOrders = activeOrders.filter(o => o.payment_status !== 'paid');
+      const paidOrders = activeOrders.filter(o => o.payment_status === 'paid');
+      const pendingSum = pendingPayOrders.reduce((sum, o) => sum + Number(o.total_payable || 0), 0);
+      const paidSum = paidOrders.reduce((sum, o) => sum + Number(o.total_payable || 0), 0);
+
+      document.getElementById('summaryTotalOrders').textContent = String(shopOrders.length);
+      document.getElementById('summaryPendingAmount').textContent = `৳${pendingSum.toFixed(2)} (${pendingPayOrders.length})`;
+      document.getElementById('summaryPaidAmount').textContent = `৳${paidSum.toFixed(2)} (${paidOrders.length})`;
+
       tbody.innerHTML = shopOrders.map(order => {
         const isPaid = order.payment_status === 'paid';
-        const payBadge = isPaid 
-          ? `<span class="badge badge-success">✓ Paid in Cash</span>` 
-          : `<span class="badge badge-warning">COD Due</span>`;
+        const isCancelled = order.order_status === 'cancelled';
+        const payBadge = isCancelled
+          ? `<span class="badge badge-danger">Rejected / Cancelled</span>`
+          : isPaid
+            ? `<span class="badge badge-success">✓ Paid (৳0 Pending)</span>`
+            : `<span class="badge badge-warning">Pending: ৳${Number(order.total_payable).toFixed(2)}</span>`;
 
         let actionButtons = `
           <div style="display:flex; flex-direction:column; gap:4px;">
@@ -118,14 +150,22 @@
               <option value="processing" ${order.order_status === 'processing' ? 'selected' : ''}>Printing</option>
               <option value="ready" ${order.order_status === 'ready' ? 'selected' : ''}>Ready</option>
               <option value="completed" ${order.order_status === 'completed' ? 'selected' : ''}>Completed</option>
-              <option value="cancelled" ${order.order_status === 'cancelled' ? 'selected' : ''}>Reject / Cancel</option>
+              <option value="cancelled" ${order.order_status === 'cancelled' ? 'selected' : ''}>Rejected / Cancelled</option>
             </select>
         `;
 
-        if (!isPaid) {
+        if (!isPaid && !isCancelled) {
           actionButtons += `
             <button class="btn btn-success btn-sm" style="font-size:11px; padding:3px 8px;" onclick="markPaymentPaid('${order.id}')">
               Mark Paid (COD)
+            </button>
+          `;
+        }
+
+        if (!isCancelled && order.order_status !== 'completed') {
+          actionButtons += `
+            <button class="btn btn-danger btn-sm" style="font-size:11px; padding:3px 8px;" onclick="rejectOrder('${order.id}')">
+              ✕ Reject Order
             </button>
           `;
         }
@@ -149,6 +189,11 @@
           </tr>
         `;
       }).join('');
+    }
+
+    async function rejectOrder(orderId) {
+      if (!confirm(`Reject Order #${orderId}?`)) return;
+      await updateOrderStatus(orderId, 'cancelled');
     }
 
     async function updateOrderStatus(orderId, newStatus) {

@@ -47,47 +47,8 @@
           </div>
         </div>
 
-        <div class="card card-padded mb-6">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1.25rem; border-bottom: 1px solid var(--color-border); padding-bottom: 1rem;">
-            <div>
-              <span class="badge badge-warning" style="margin-bottom:6px;">Pending Verification</span>
-              <h2 style="font-size: 1.4rem; color: var(--color-primary); margin:0;">Modern Xerox &amp; Prints</h2>
-              <div style="font-size: 0.85rem; color: var(--color-text-muted); margin-top: 2px;">
-                Physical Location: <strong>Daffodil Smart City</strong> • Submitted 2 hours ago
-              </div>
-            </div>
-            <div style="display:flex; gap: 8px;">
-              <button class="btn btn-success" onclick="approveShop(this)">✓ Approve &amp; Publish</button>
-              <button class="btn btn-danger" onclick="rejectShop(this)">✕ Reject</button>
-            </div>
-          </div>
-
-          <!-- Confidential Credentials (Visible to Admin only) -->
-          <div class="grid-2 gap-6" style="background: #F8FAFC; padding: 1.25rem; border-radius: 12px; border: 1px solid var(--color-border);">
-            <div>
-              <h4 style="font-size:0.95rem; color:var(--color-primary); margin-bottom: 8px;">Legal Owner Credentials (Confidential)</h4>
-              <div style="font-size: 0.85rem; display:flex; flex-direction:column; gap: 6px;">
-                <div><strong>Owner Name:</strong> Md. Mominul Islam</div>
-                <div><strong>Owner Phone:</strong> 01822334455</div>
-                <div><strong>Owner Email:</strong> mominul.prints@gmail.com</div>
-                <div><strong>Owner NID:</strong> <span style="font-family:monospace; background:#E2E8F0; padding:2px 6px; border-radius:4px;">19942691234567890</span></div>
-              </div>
-            </div>
-
-            <div>
-              <h4 style="font-size:0.95rem; color:var(--color-primary); margin-bottom: 8px;">Trade License Verification</h4>
-              <div style="font-size: 0.85rem; display:flex; flex-direction:column; gap: 6px;">
-                <div><strong>License No:</strong> <span style="font-family:monospace; background:#E2E8F0; padding:2px 6px; border-radius:4px;">TRAD/SAVAR/2026/84912</span></div>
-                <div><strong>Issuing Authority:</strong> Savar Pourashabha</div>
-                <div style="margin-top: 8px;">
-                  <button class="btn btn-outline btn-sm" onclick="alert('Viewing verified Trade License PDF document (Page 1/1). Credentials match municipal records.')">
-                    📄 Inspect Trade License Document
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- Pending Shops Container (Dynamic) -->
+        <div id="pendingShopsContainer"></div>
 
         <!-- Approved Shops History -->
         <div class="card card-padded">
@@ -97,34 +58,14 @@
               <thead>
                 <tr>
                   <th>Shop Name</th>
-                  <th>Location</th>
+                  <th>Address / Location</th>
                   <th>Owner</th>
                   <th>Status</th>
-                  <th>Verification Date</th>
+                  <th>Rating</th>
                 </tr>
               </thead>
-              <tbody>
-                <tr>
-                  <td><strong>Smart Print Point</strong></td>
-                  <td>Daffodil Smart City</td>
-                  <td>Md. Rafiqul Islam</td>
-                  <td><span class="badge badge-success">Approved</span></td>
-                  <td>2026-10-12</td>
-                </tr>
-                <tr>
-                  <td><strong>Campus Xerox &amp; Digital Lab</strong></td>
-                  <td>Hall Area, DIU</td>
-                  <td>Kamrul Hasan</td>
-                  <td><span class="badge badge-success">Approved</span></td>
-                  <td>2026-10-18</td>
-                </tr>
-                <tr>
-                  <td><strong>Ashulia Quick Prints</strong></td>
-                  <td>Ashulia</td>
-                  <td>Tanvir Ahmed</td>
-                  <td><span class="badge badge-success">Approved</span></td>
-                  <td>2026-11-01</td>
-                </tr>
+              <tbody id="approvedShopsBody">
+                <tr><td colspan="5" class="text-center">Loading shops...</td></tr>
               </tbody>
             </table>
           </div>
@@ -139,21 +80,127 @@
   <div id="footer-placeholder"></div>
 
   <!-- Scripts -->
+  <script src="../../js/data/locations.js"></script>
+  <script src="../../js/data/shops.js"></script>
   <script src="../../js/utils/auth.js"></script>
   <script src="../../js/components/navbar.js?v=20261121_2"></script>
   <script src="../../js/components/footer.js"></script>
   <script>
-    function approveShop(btn) {
-      alert("✅ Shop 'Modern Xerox & Prints' approved successfully!\nStatus changed from 'Pending Verification' to 'Approved'. Shop is now live in the student marketplace.");
-      btn.closest('.card').remove();
-    }
-    function rejectShop(btn) {
-      const reason = prompt("Enter rejection reason for shop owner notification:", "Incomplete trade license document page 2 missing");
-      if (reason) {
-        alert("Shop application rejected. Notification sent to shop owner.");
-        btn.closest('.card').remove();
+    async function loadShopApprovals() {
+      const pendingContainer = document.getElementById('pendingShopsContainer');
+      const approvedBody = document.getElementById('approvedShopsBody');
+      if (!pendingContainer || !approvedBody) return;
+
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('admin/overview.php', { method: 'GET' });
+        if (!ok || !payload.success || !payload.data) {
+          pendingContainer.innerHTML = `<div class="card card-padded mb-6"><p>Could not load shop applications.</p></div>`;
+          return;
+        }
+
+        const shops = Array.isArray(payload.data.shops) ? payload.data.shops : [];
+        const pendingShops = shops.filter(s => s.verification_status === 'pending');
+        const approvedShops = shops.filter(s => (s.verification_status || 'approved') === 'approved');
+
+        if (pendingShops.length === 0) {
+          pendingContainer.innerHTML = `
+            <div class="card card-padded mb-6" style="text-align:center; color:var(--color-text-muted); padding:2rem;">
+              ✅ All shop applications have been reviewed. No pending shops right now.
+            </div>
+          `;
+        } else {
+          pendingContainer.innerHTML = pendingShops.map(shop => `
+            <div class="card card-padded mb-6">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1.25rem; border-bottom: 1px solid var(--color-border); padding-bottom: 1rem; gap:1rem; flex-wrap:wrap;">
+                <div>
+                  <span class="badge badge-warning" style="margin-bottom:6px;">Pending Verification</span>
+                  <h2 style="font-size: 1.4rem; color: var(--color-primary); margin:0;">${shop.name}</h2>
+                  <div style="font-size: 0.85rem; color: var(--color-text-muted); margin-top: 2px;">
+                    Address: <strong>${shop.address || 'N/A'}</strong> • Phone: ${shop.phone || 'N/A'}
+                  </div>
+                </div>
+                <div style="display:flex; gap: 8px;">
+                  <button class="btn btn-success" onclick="verifyShopAction(${shop.id}, 'approve')">✓ Approve &amp; Publish</button>
+                  <button class="btn btn-danger" onclick="verifyShopAction(${shop.id}, 'reject')">✕ Reject</button>
+                </div>
+              </div>
+
+              <div class="grid-2 gap-6" style="background: #F8FAFC; padding: 1.25rem; border-radius: 12px; border: 1px solid var(--color-border);">
+                <div>
+                  <h4 style="font-size:0.95rem; color:var(--color-primary); margin-bottom: 8px;">Legal Owner Credentials (Confidential)</h4>
+                  <div style="font-size: 0.85rem; display:flex; flex-direction:column; gap: 6px;">
+                    <div><strong>Owner Name:</strong> ${shop.owner_name || 'Shop Owner'}</div>
+                    <div><strong>Owner Phone:</strong> ${shop.owner_phone || shop.phone || 'N/A'}</div>
+                    <div><strong>Owner Email:</strong> ${shop.owner_email || shop.email || 'N/A'}</div>
+                    <div><strong>Owner NID:</strong> <span style="font-family:monospace; background:#E2E8F0; padding:2px 6px; border-radius:4px;">${shop.nid_number || 'Submitted'}</span></div>
+                  </div>
+                </div>
+                <div>
+                  <h4 style="font-size:0.95rem; color:var(--color-primary); margin-bottom: 8px;">Trade License &amp; Pricing</h4>
+                  <div style="font-size: 0.85rem; display:flex; flex-direction:column; gap: 6px;">
+                    <div><strong>License No:</strong> <span style="font-family:monospace; background:#E2E8F0; padding:2px 6px; border-radius:4px;">${shop.license_number || 'Submitted'}</span></div>
+                    <div><strong>Issuing Authority:</strong> ${shop.issuing_authority || 'Municipal Authority'}</div>
+                    <div><strong>B&amp;W A4:</strong> ৳${Number((shop.pricing && shop.pricing.bw_a4_single) || shop.bw_a4_single || 1.5).toFixed(2)} • <strong>Color A4:</strong> ৳${Number((shop.pricing && shop.pricing.color_a4_single) || shop.color_a4_single || 5).toFixed(2)}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        if (approvedShops.length === 0) {
+          approvedBody.innerHTML = `<tr><td colspan="5" class="text-center">No approved shops yet.</td></tr>`;
+        } else {
+          approvedBody.innerHTML = approvedShops.map(shop => `
+            <tr>
+              <td><strong>${shop.name}</strong></td>
+              <td>${shop.address || 'N/A'}</td>
+              <td>${shop.owner_name || 'Shop Owner'}</td>
+              <td><span class="badge badge-success">Approved</span></td>
+              <td>⭐ ${Number(shop.rating || 5).toFixed(1)}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        pendingContainer.innerHTML = `<div class="card card-padded mb-6"><p>Error loading shop approvals.</p></div>`;
       }
     }
+
+    async function verifyShopAction(shopId, action) {
+      let notes = '';
+      if (action === 'reject') {
+        notes = prompt("Enter rejection reason for shop owner notification:", "Incomplete trade license document");
+        if (notes === null) return;
+      }
+      try {
+        const { ok, payload } = await CampusPrint.apiFetch('admin/verify_shop.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shop_id: shopId, action, review_notes: notes })
+        });
+        if (ok && payload.success) {
+          if (CampusPrint.toast) {
+            CampusPrint.toast.success(
+              action === 'approve' ? 'Shop Approved!' : 'Shop Rejected',
+              action === 'approve' ? 'Shop is now live in the student marketplace.' : 'Application rejected.'
+            );
+          } else {
+            alert(payload.message);
+          }
+          await loadShopApprovals();
+        } else {
+          alert(payload.message || 'Could not update shop status.');
+        }
+      } catch (e) {
+        alert('Error updating shop status.');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const session = await CampusPrint.auth.requireAuth(['admin']);
+      if (!session) return;
+      await loadShopApprovals();
+    });
   </script>
 </body>
 </html>

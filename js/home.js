@@ -44,12 +44,20 @@
   };
 
   // Render featured shops
-  function renderFeaturedShops() {
+  async function renderFeaturedShops() {
     const container = document.getElementById('featuredShopsGrid');
     if (!container) return;
 
-    const shops = (typeof window.CP_SHOPS !== 'undefined') ? window.CP_SHOPS : [];
-    const featured = shops.filter(s => s.featured);
+    let shops = (typeof window.CP_SHOPS !== 'undefined') ? [...window.CP_SHOPS] : [];
+    try {
+      if (window.CampusPrint && typeof window.CampusPrint.apiFetch === 'function') {
+        const { ok, payload } = await window.CampusPrint.apiFetch('shops/list.php', { method: 'GET' });
+        if (ok && payload && payload.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          shops = payload.data.map(s => Object.assign({ featured: true, services: ['B&W Print', 'Color Print', 'Spiral Binding'] }, s));
+        }
+      }
+    } catch (e) {}
+    const featured = shops.filter(s => s.featured !== false);
 
     if (featured.length === 0) {
       container.innerHTML = `<div class="empty-state"><p>No featured shops found.</p></div>`;
